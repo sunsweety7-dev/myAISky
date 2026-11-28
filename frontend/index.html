@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>myAISky · Dashboard</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<div class="container">
+
+  <!-- 상단 헤더 -->
+  <header class="card header">
+    <div>
+      <h1>myAISky</h1>
+      <p>AI Weather &amp; Agent Monitoring Dashboard</p>
+    </div>
+    <div class="badge"><span class="dot"></span>24/7 Sandbox Active</div>
+  </header>
+
+  <!-- 상단 통계 카드 -->
+  <section class="stats">
+    <div class="card stat">
+      <div class="label">현재 기온 · 서울</div>
+      <div class="value" id="temp">--</div>
+      <div class="sub" id="condition">불러오는 중...</div>
+    </div>
+    <div class="card stat">
+      <div class="label">상대 습도</div>
+      <div class="value" id="humidity">--</div>
+      <div class="sub">Relative Humidity</div>
+    </div>
+    <div class="card stat">
+      <div class="label">풍속</div>
+      <div class="value" id="wind">--</div>
+      <div class="sub">Wind Speed</div>
+    </div>
+    <div class="card stat">
+      <div class="label">데이터 소스</div>
+      <div class="value" id="source" style="font-size:18px">--</div>
+      <div class="sub" id="observed">--</div>
+    </div>
+  </section>
+
+  <!-- 메인 2분할 -->
+  <section class="main">
+    <div class="card">
+      <h2>실시간 기상 데이터 분석 · 온도 트렌드</h2>
+      <div class="trend-wrap">
+        <svg id="trend" role="img" aria-label="온도 트렌드"></svg>
+        <div class="empty" id="trendEmpty">데이터가 2개 이상 쌓이면 트렌드가 표시됩니다.</div>
+      </div>
+    </div>
+
+    <div class="card agent-panel">
+      <h2>AI 에이전트 실시간 로그</h2>
+      <div class="logs" id="logs"></div>
+    </div>
+  </section>
+
+  <!-- 하단 수동 제어 패널 -->
+  <section class="card controls">
+    <h2 style="margin:0">Manual Control Panel</h2>
+    <div class="btn-row">
+      <button class="btn-primary" id="syncBtn" type="button">데이터 동기화</button>
+      <button class="btn-accent" id="reportBtn" type="button">리포트 생성</button>
+    </div>
+    <div class="msg" id="controlMsg">대기 중</div>
+    <pre id="report"></pre>
+  </section>
+
+</div>
+
+<script src="/static/app.js"></script>
+</body>
+</html>
