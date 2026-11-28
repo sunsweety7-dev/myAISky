@@ -26,12 +26,12 @@ KST = timezone(timedelta(hours=9))
 # 기준 위치: 서울
 LOCATION_NAME = "서울"
 SEOUL_NX, SEOUL_NY = 55, 127          # 기상청 격자 좌표 (요구사항 기준)
-SEOUL_LAT, SEOUL_LON = 37.5665, 126.9780
+
+# 데이터 출처 표기 (대시보드 · 에이전트 로그 · DB 적재 판별에 사용)
+KMA_SOURCE = "Korea Meteorological Administration (KMA)"
 
 # 기상청 초단기실황 조회 (환경변수 KMA_SERVICE_KEY 필요)
 KMA_URL = "https://apis.data.go.kr/1360000/VilageFcstInfoService_2.0/getUltraSrtNcst"
-# 인증키 없이 쓸 수 있는 대체 공개 API
-OPEN_METEO_URL = "https://api.open-meteo.com/v1/forecast"
 
 # 기상청 강수형태(PTY) 코드 → 한글 상태
 KMA_PTY_LABEL = {
@@ -42,17 +42,6 @@ KMA_PTY_LABEL = {
     5: "빗방울",
     6: "빗방울/눈날림",
     7: "눈날림",
-}
-
-# Open-Meteo WMO weather code → 한글 상태 (대표 구간만 매핑)
-WMO_LABEL = {
-    0: "맑음", 1: "대체로 맑음", 2: "구름 조금", 3: "흐림",
-    45: "안개", 48: "안개",
-    51: "이슬비", 53: "이슬비", 55: "이슬비",
-    61: "비", 63: "비", 65: "강한 비",
-    71: "눈", 73: "눈", 75: "폭설",
-    80: "소나기", 81: "소나기", 82: "강한 소나기",
-    95: "뇌우", 96: "뇌우", 99: "뇌우",
 }
 
 # 메모리 저장소 (서버 재시작 시 초기화됨)
@@ -71,7 +60,7 @@ RUN_GUIDE = """
  [2] 라이브러리 설치 (최초 1회)
      pip install -r requirements.txt
 
- [3] (선택) 기상청 인증키 설정 - 없으면 Open-Meteo로 대체
+ [3] 기상청 인증키 설정 (필수 - 없으면 샘플 데이터로 표시)
      $env:KMA_SERVICE_KEY = "발급받은_인증키"
 
  [4] 서버 실행
@@ -186,7 +175,7 @@ def fetch_kma_current(service_key: str) -> dict:
     pty = int(float(values.get("PTY", 0)))
 
     return {
-        "source": "기상청 초단기실황",
+        "source": KMA_SOURCE,
         "status": "ok",
         "temperature": float(values["T1H"]),
         "humidity": float(values["REH"]),
@@ -194,29 +183,6 @@ def fetch_kma_current(service_key: str) -> dict:
         "condition": KMA_PTY_LABEL.get(pty, "알 수 없음"),
         "timestamp": f"{base.strftime('%Y-%m-%d')} {base.strftime('%H')}:00",
         "observed_at": datetime.now(KST).isoformat(timespec="minutes"),
-    }
-
-
-def fetch_open_meteo_current() -> dict:
-    """인증키가 필요 없는 Open-Meteo API로 현재 날씨를 가져온다 (대체 소스)."""
-    params = {
-        "latitude": SEOUL_LAT,
-        "longitude": SEOUL_LON,
-        "current": "temperature_2m,relative_humidity_2m,wind_speed_10m,weather_code",
-        "timezone": "Asia/Seoul",
-    }
-    resp = requests.get(OPEN_METEO_URL, params=params, timeout=5)
-    resp.raise_for_status()
-    current = resp.json()["current"]
-
-    return {
-        "source": "Open-Meteo",
-        "status": "ok",
-        "temperature": float(current["temperature_2m"]),
-        "humidity": float(current["relative_humidity_2m"]),
-        "wind_speed": float(current["wind_speed_10m"]),
-        "condition": WMO_LABEL.get(int(current["weather_code"]), "알 수 없음"),
-        "observed_at": current["time"],
     }
 
 
@@ -235,22 +201,14 @@ def fallback_weather(errors: list[str]) -> dict:
 
 
 def get_current_weather() -> dict:
-    """현재 기상 데이터 조회 순서: 기상청(키 있을 때) → Open-Meteo → 샘플."""
-    errors: list[str] = []
-
+    """현재 기상 데이터를 기상청(KMA) 초단기실황에서 가져온다. 실패 시 샘플 데이터."""
     service_key = os.getenv("KMA_SERVICE_KEY", "").strip()
-    if service_key:
-        try:
-            return fetch_kma_current(service_key)
-        except Exception as exc:  # 키 오류, 네트워크, 응답 형식 변화 등을 모두 포괄
-            errors.append(f"KMA: {exc}")
-
+    if not service_key:
+        return fallback_weather(["KMA_SERVICE_KEY 환경변수가 설정되지 않았습니다"])
     try:
-        return fetch_open_meteo_current()
-    except Exception as exc:
-        errors.append(f"Open-Meteo: {exc}")
-
-    return fallback_weather(errors)
+        return fetch_kma_current(service_key)
+    except Exception as exc:  # 키 오류, 네트워크, 응답 형식 변화 등을 모두 포괄
+        return fallback_weather([f"KMA: {exc}"])
 
 
 def record_observation(weather: dict, trigger: str) -> None:
@@ -258,7 +216,7 @@ def record_observation(weather: dict, trigger: str) -> None:
     time_label = datetime.now(KST).strftime("%H:%M:%S")
     weather_history.append({"time": time_label, "temperature": weather["temperature"]})
 
-    if weather["status"] == "ok" and weather["source"].startswith("기상청"):
+    if weather["status"] == "ok" and weather["source"] == KMA_SOURCE:
         if save_weather_log(weather["temperature"], weather["condition"], weather["timestamp"]):
             trigger = f"{trigger} · DB 저장"
 
